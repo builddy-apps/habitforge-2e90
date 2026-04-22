@@ -6,13 +6,15 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const dataDir = path.join(__dirname, 'data');
+const dataDir = path.join(__dirname, '..', 'data');
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
 const dbPath = path.join(dataDir, 'app.db');
 const db = new Database(dbPath);
+
+db.pragma('journal_mode = WAL');
 
 // Check if data already exists
 const count = db.prepare('SELECT COUNT(*) as count FROM habits').get();
@@ -22,166 +24,254 @@ if (count.count > 0) {
   process.exit(0);
 }
 
-// Helper function to get date string
-function getDateStr(daysAgo) {
-  return new Date(Date.now() - daysAgo * 86400000).toISOString().split('T')[0];
+// Helper function to format date as YYYY-MM-DD
+function formatDate(date) {
+  return date.toISOString().split('T')[0];
 }
 
-// Seed data
-const insertAll = db.transaction(() => {
-  // Insert habits
+// Create habits
+const insertHabits = db.transaction(() => {
   const habits = [
-    { name: 'Morning Meditation', category: 'mindfulness', color: '#8B5CF6', icon: '🧘', description: 'Start the day with 10 minutes of mindful meditation and breathing exercises' },
-    { name: 'Read 30 Minutes', category: 'learning', color: '#3B82F6', icon: '📚', description: 'Read at least 30 minutes of non-fiction or educational material' },
-    { name: 'Exercise Workout', category: 'fitness', color: '#10B981', icon: '💪', description: 'Complete a 45-minute workout session at the gym or home' },
-    { name: 'Drink 8 Glasses of Water', category: 'health', color: '#06B6D4', icon: '💧', description: 'Stay hydrated by drinking at least 8 glasses throughout the day' },
-    { name: 'Journal Writing', category: 'mindfulness', color: '#7C3AED', icon: '✍️', description: 'Write a reflective journal entry about the day\'s experiences and gratitudes' },
-    { name: 'Code Practice', category: 'learning', color: '#6366F1', icon: '💻', description: 'Spend 30 minutes on coding challenges or personal programming projects' },
-    { name: 'Healthy Meal Prep', category: 'health', color: '#059669', icon: '🥗', description: 'Prepare and eat a balanced, home-cooked nutritious meal' },
-    { name: 'Evening Walk', category: 'fitness', color: '#14B8A6', icon: '🚶', description: 'Take a relaxing 30-minute walk after dinner to unwind' },
-    { name: 'Deep Work Session', category: 'productivity', color: '#F97316', icon: '🎯', description: 'Complete 2 hours of focused, distraction-free work on important tasks' },
-    { name: 'Gratitude Practice', category: 'mindfulness', color: '#EC4899', icon: '🙏', description: 'List three specific things I am grateful for today' },
-    { name: 'Learn Spanish', category: 'learning', color: '#EAB308', icon: '🇪🇸', description: 'Complete at least one Duolingo lesson and review vocabulary' },
-    { name: 'No Social Media Before Noon', category: 'productivity', color: '#EF4444', icon: '📵', description: 'Avoid checking social media feeds until after 12 PM' },
-    { name: 'Yoga Practice', category: 'fitness', color: '#A855F7', icon: '🧘‍♀️', description: 'Complete a 20-minute yoga flow for flexibility and mindfulness' },
-    { name: 'Sleep by 11 PM', category: 'health', color: '#3B82F6', icon: '😴', description: 'Be in bed and ready to sleep before 11 PM for proper rest' },
-    { name: 'Write 500 Words', category: 'productivity', color: '#F59E0B', icon: '✏️', description: 'Write at least 500 words on blog posts, articles, or creative writing' }
+    { name: 'Drink 8 Glasses of Water', category: 'health', color: '#3B82F6', icon: '💧', description: 'Stay hydrated throughout the day by drinking at least 8 glasses of water', createdDaysAgo: 35 },
+    { name: 'Morning Meditation', category: 'mindfulness', color: '#8B5CF6', icon: '🧘', description: 'Start the day with 10 minutes of mindful meditation for mental clarity', createdDaysAgo: 32 },
+    { name: 'Morning Workout', category: 'fitness', color: '#EF4444', icon: '💪', description: 'Complete a 30-minute workout session before starting the workday', createdDaysAgo: 28 },
+    { name: 'Read for 30 Minutes', category: 'learning', color: '#F59E0B', icon: '📚', description: 'Dedicate time to reading books or educational articles daily', createdDaysAgo: 25 },
+    { name: 'Take Daily Vitamins', category: 'health', color: '#10B981', icon: '💊', description: 'Remember to take multivitamins and supplements every morning', createdDaysAgo: 30 },
+    { name: 'Practice Deep Breathing', category: 'mindfulness', color: '#06B6D4', icon: '🌬️', description: 'Take 5 minutes for deep breathing exercises to reduce stress', createdDaysAgo: 20 },
+    { name: 'Walk 10,000 Steps', category: 'fitness', color: '#EC4899', icon: '🚶', description: 'Maintain an active lifestyle by walking at least 10k steps daily', createdDaysAgo: 22 },
+    { name: 'Journal Gratitude', category: 'mindfulness', color: '#A855F7', icon: '✍️', description: 'Write down three things you are grateful for each evening', createdDaysAgo: 18 },
+    { name: 'No Social Media Before Noon', category: 'productivity', color: '#F97316', icon: '📵', description: 'Avoid social media distractions during the most productive morning hours', createdDaysAgo: 15 },
+    { name: 'Study Spanish', category: 'learning', color: '#14B8A6', icon: '🇪🇸', description: 'Practice Spanish language skills for at least 15 minutes using Duolingo', createdDaysAgo: 12 },
+    { name: 'Plan Tomorrow', category: 'productivity', color: '#6366F1', icon: '📋', description: 'Spend 10 minutes each evening planning tasks and goals for the next day', createdDaysAgo: 10 },
+    { name: 'Eat Vegetables with Every Meal', category: 'health', color: '#84CC16', icon: '🥦', description: 'Include at least one serving of vegetables in every main meal', createdDaysAgo: 8 },
+    { name: 'Evening Stretch Routine', category: 'fitness', color: '#D946EF', icon: '🤸', description: 'Do a 15-minute stretching routine before bed to improve flexibility', createdDaysAgo: 14 },
+    { name: 'Practice Coding', category: 'learning', color: '#0EA5E9', icon: '💻', description: 'Work on coding challenges or personal projects for at least 30 minutes', createdDaysAgo: 6 },
+    { name: 'Digital Detox Before Bed', category: 'productivity', color: '#78716C', icon: '🌙', description: 'Put away all screens 1 hour before bedtime for better sleep quality', createdDaysAgo: 5 }
   ];
 
-  const insertHabit = db.prepare(`
+  const stmt = db.prepare(`
     INSERT INTO habits (name, category, color, icon, description, is_active, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
-  const habitIds = [];
-  habits.forEach((habit, index) => {
-    const createdAt = new Date(Date.now() - (45 - index * 2) * 86400000).toISOString();
-    const updatedAt = new Date(Date.now() - Math.floor(Math.random() * 5) * 86400000).toISOString();
-    const isActive = index < 12 ? 1 : 0; // First 12 habits are active, last 3 are inactive
-    
-    const result = insertHabit.run(
+  const now = new Date();
+  
+  habits.forEach(habit => {
+    const createdAt = new Date(now.getTime() - habit.createdDaysAgo * 86400000);
+    const updatedAt = new Date(createdAt.getTime() + Math.random() * 3 * 86400000);
+    stmt.run(
       habit.name,
       habit.category,
       habit.color,
       habit.icon,
       habit.description,
-      isActive,
-      createdAt,
-      updatedAt
+      createdAt.toISOString(),
+      updatedAt.toISOString()
     );
-    habitIds.push(result.lastInsertRowid);
   });
+});
 
-  // Insert check-ins with realistic patterns
-  const insertCheckIn = db.prepare(`
+// Create check-ins with realistic patterns
+const insertCheckIns = db.transaction(() => {
+  const habits = db.prepare('SELECT id, name, created_at FROM habits WHERE is_active = 1').all();
+  const stmt = db.prepare(`
     INSERT INTO check_ins (habit_id, completed_date, created_at)
     VALUES (?, ?, ?)
   `);
 
-  // Helper function to generate check-in pattern
-  function generateCheckIns(habitId, pattern) {
-    pattern.forEach(daysAgo => {
-      if (daysAgo >= 0) {
-        const date = getDateStr(daysAgo);
-        const createdAt = new Date(Date.now() - daysAgo * 86400000 + Math.floor(Math.random() * 43200000)).toISOString();
-        insertCheckIn.run(habitId, date, createdAt);
-      }
+  const today = new Date();
+  const todayStr = formatDate(today);
+  const yesterday = new Date(today.getTime() - 86400000);
+  const yesterdayStr = formatDate(yesterday);
+
+  habits.forEach(habit => {
+    const createdAt = new Date(habit.created_at);
+    const daysSinceCreation = Math.floor((today - createdAt) / 86400000);
+    
+    let checkInDates = [];
+
+    switch (habit.name) {
+      case 'Drink 8 Glasses of Water':
+        // Very consistent - long streak
+        for (let i = 0; i <= 28; i++) {
+          checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+        }
+        break;
+
+      case 'Morning Meditation':
+        // Good streak with one gap around day 12-13
+        for (let i = 0; i <= 30; i++) {
+          if (i !== 12 && i !== 13) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Morning Workout':
+        // Moderate completion - misses weekends sometimes
+        for (let i = 0; i <= 25; i++) {
+          const date = new Date(today.getTime() - i * 86400000);
+          const dayOfWeek = date.getDay();
+          // Skip some Sundays and occasional Saturdays
+          if (dayOfWeek === 0 && Math.random() > 0.3) continue;
+          if (dayOfWeek === 6 && Math.random() > 0.6) continue;
+          if (Math.random() > 0.15) {
+            checkInDates.push(formatDate(date));
+          }
+        }
+        break;
+
+      case 'Read for 30 Minutes':
+        // Building habit - sporadic at first, more consistent recently
+        for (let i = 0; i <= 22; i++) {
+          const date = new Date(today.getTime() - i * 86400000);
+          if (i <= 7) {
+            // Recent - high completion
+            if (Math.random() > 0.1) checkInDates.push(formatDate(date));
+          } else if (i <= 14) {
+            // Medium - moderate completion
+            if (Math.random() > 0.3) checkInDates.push(formatDate(date));
+          } else {
+            // Early - low completion
+            if (Math.random() > 0.6) checkInDates.push(formatDate(date));
+          }
+        }
+        break;
+
+      case 'Take Daily Vitamins':
+        // Very consistent except for a few random days
+        for (let i = 0; i <= 27; i++) {
+          if (Math.random() > 0.1) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Practice Deep Breathing':
+        // Moderate completion
+        for (let i = 0; i <= 18; i++) {
+          if (Math.random() > 0.35) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Walk 10,000 Steps':
+        // Good completion with weather-like patterns (some stretches of misses)
+        for (let i = 0; i <= 20; i++) {
+          const date = new Date(today.getTime() - i * 86400000);
+          // Skip days 8-10 (simulating a rainy stretch)
+          if (i >= 8 && i <= 10) continue;
+          if (Math.random() > 0.15) {
+            checkInDates.push(formatDate(date));
+          }
+        }
+        break;
+
+      case 'Journal Gratitude':
+        // Evening habit - decent completion
+        for (let i = 0; i <= 16; i++) {
+          if (Math.random() > 0.25) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'No Social Media Before Noon':
+        // Challenging habit - lower completion rate
+        for (let i = 0; i <= 13; i++) {
+          if (Math.random() > 0.4) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Study Spanish':
+        // New habit - building consistency
+        for (let i = 0; i <= 10; i++) {
+          if (Math.random() > 0.3) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Plan Tomorrow':
+        // Good consistency
+        for (let i = 0; i <= 8; i++) {
+          if (Math.random() > 0.15) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Eat Vegetables with Every Meal':
+        // Recent habit - moderate start
+        for (let i = 0; i <= 6; i++) {
+          if (Math.random() > 0.35) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Evening Stretch Routine':
+        // Decent completion
+        for (let i = 0; i <= 12; i++) {
+          if (Math.random() > 0.3) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Practice Coding':
+        // New habit - enthusiastic start
+        for (let i = 0; i <= 5; i++) {
+          if (Math.random() > 0.2) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+
+      case 'Digital Detox Before Bed':
+        // Very new - just started
+        for (let i = 0; i <= 4; i++) {
+          if (Math.random() > 0.4) {
+            checkInDates.push(formatDate(new Date(today.getTime() - i * 86400000)));
+          }
+        }
+        break;
+    }
+
+    // Insert check-ins with varied timestamps throughout the day
+    checkInDates.forEach(dateStr => {
+      const baseDate = new Date(dateStr + 'T09:00:00');
+      const randomHourOffset = Math.floor(Math.random() * 12) * 3600000; // 0-12 hours
+      const randomMinuteOffset = Math.floor(Math.random() * 60) * 60000; // 0-60 minutes
+      const checkInTime = new Date(baseDate.getTime() + randomHourOffset + randomMinuteOffset);
+      
+      stmt.run(habit.id, dateStr, checkInTime.toISOString());
     });
-  }
-
-  // Habit 1: Morning Meditation - Strong streak, 28/30 days
-  generateCheckIns(habitIds[0], [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-    20, 21, 22, 23, 24, 25, 26, 28, 30, 32
-  ]);
-
-  // Habit 2: Read 30 Minutes - Good consistency, 22/30 days
-  generateCheckIns(habitIds[1], [
-    0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 17, 18, 19, 21, 22, 23,
-    25, 26, 28, 30, 33
-  ]);
-
-  // Habit 3: Exercise Workout - 4-5 days per week
-  generateCheckIns(habitIds[2], [
-    0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19, 21, 22, 24, 26, 28, 29, 31, 33
-  ]);
-
-  // Habit 4: Drink 8 Glasses of Water - Almost perfect streak
-  generateCheckIns(habitIds[3], [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32
-  ]);
-
-  // Habit 5: Journal Writing - Moderate consistency
-  generateCheckIns(habitIds[4], [
-    0, 1, 3, 4, 6, 7, 8, 10, 12, 14, 16, 18, 19, 21, 23, 25, 27, 29, 31
-  ]);
-
-  // Habit 6: Code Practice - Weekdays mostly
-  generateCheckIns(habitIds[5], [
-    0, 1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25,
-    28, 29, 30, 31
-  ]);
-
-  // Habit 7: Healthy Meal Prep - Moderate
-  generateCheckIns(habitIds[6], [
-    0, 1, 2, 4, 6, 8, 9, 11, 13, 15, 16, 18, 20, 22, 24, 26, 28, 30
-  ]);
-
-  // Habit 8: Evening Walk - Good streak
-  generateCheckIns(habitIds[7], [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-    22, 23, 24, 25, 26, 27
-  ]);
-
-  // Habit 9: Deep Work Session - Sporadic but improving
-  generateCheckIns(habitIds[8], [
-    0, 1, 3, 5, 7, 10, 12, 14, 16, 19, 21, 23, 25, 28, 30, 32
-  ]);
-
-  // Habit 10: Gratitude Practice - Strong evening habit
-  generateCheckIns(habitIds[9], [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-    20, 21, 22, 24, 26, 28, 30
-  ]);
-
-  // Habit 11: Learn Spanish - Daily but some gaps
-  generateCheckIns(habitIds[10], [
-    0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23,
-    25, 26, 27, 28, 30
-  ]);
-
-  // Habit 12: No Social Media Before Noon - Challenging habit
-  generateCheckIns(habitIds[11], [
-    0, 2, 3, 5, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30
-  ]);
-
-  // Habit 13: Yoga Practice - Inactive habit but had some history
-  generateCheckIns(habitIds[12], [
-    25, 27, 29, 31, 33, 35, 37, 39, 41
-  ]);
-
-  // Habit 14: Sleep by 11 PM - Inactive habit
-  generateCheckIns(habitIds[13], [
-    30, 32, 34, 36, 38, 40, 42
-  ]);
-
-  // Habit 15: Write 500 Words - Inactive habit
-  generateCheckIns(habitIds[14], [
-    35, 37, 39, 41, 43
-  ]);
-
+  });
 });
 
-insertAll();
+// Execute all inserts in a single transaction
+const seedAll = db.transaction(() => {
+  console.log('Seeding HabitForge database...');
+  
+  insertHabits();
+  console.log('✓ Habits created');
+  
+  insertCheckIns();
+  console.log('✓ Check-ins created');
+});
 
-// Get final counts for summary
+seedAll();
+
+// Get final counts
 const habitCount = db.prepare('SELECT COUNT(*) as count FROM habits').get().count;
 const checkInCount = db.prepare('SELECT COUNT(*) as count FROM check_ins').get().count;
 const activeHabitCount = db.prepare('SELECT COUNT(*) as count FROM habits WHERE is_active = 1').get().count;
-const inactiveHabitCount = db.prepare('SELECT COUNT(*) as count FROM habits WHERE is_active = 0').get().count;
 
-// Get category breakdown
+// Category breakdown
 const categories = db.prepare(`
   SELECT category, COUNT(*) as count
   FROM habits
@@ -190,15 +280,24 @@ const categories = db.prepare(`
   ORDER BY count DESC
 `).all();
 
-const categoryBreakdown = categories.map(c => `${c.category}: ${c.count}`).join(', ');
-
-console.log('\n========================================');
-console.log('   HabitForge - Seed Data Summary');
-console.log('========================================');
-console.log(`Total Habits: ${habitCount} (${activeHabitCount} active, ${inactiveHabitCount} inactive)`);
-console.log(`Total Check-ins: ${checkInCount}`);
-console.log(`\nActive Categories: ${categoryBreakdown}`);
-console.log(`\nDate Range: Last 45 days of activity`);
-console.log('========================================\n');
+console.log('\n' + '='.repeat(50));
+console.log('HabitForge Database Seeded Successfully!');
+console.log('='.repeat(50));
+console.log(`\nHabits: ${habitCount} total (${activeHabitCount} active)`);
+console.log(`Check-ins: ${checkInCount} total`);
+console.log('\nCategory Breakdown:');
+categories.forEach(cat => {
+  console.log(`  • ${cat.category}: ${cat.count} habits`);
+});
+console.log('\nRecent Activity:');
+console.log(`  • Today: ${db.prepare("SELECT COUNT(*) as count FROM check_ins WHERE completed_date = date('now')").get().count} check-ins`);
+console.log(`  • Yesterday: ${db.prepare("SELECT COUNT(*) as count FROM check_ins WHERE completed_date = date('now', '-1 day')").get().count} check-ins`);
+console.log(`  • Last 7 days: ${db.prepare("SELECT COUNT(*) as count FROM check_ins WHERE completed_date >= date('now', '-7 days')").get().count} check-ins`);
+console.log('\nDemo data includes:');
+console.log('  • Long-term habits with established streaks');
+console.log('  • Newer habits showing growth patterns');
+console.log('  • Realistic completion rates across all categories');
+console.log('  • Varied activity levels to showcase heatmap visualization');
+console.log('='.repeat(50) + '\n');
 
 db.close();
